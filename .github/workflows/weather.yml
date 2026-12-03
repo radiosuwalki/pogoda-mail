@@ -2,7 +2,8 @@ name: Pogoda Mail
 
 on:
   schedule:
-    - cron: "0 22 * * *"  # 00:00 Polska
+    # GitHub Actions używa UTC: 00:17 zimą w Polsce, 01:17 latem.
+    - cron: "17 23 * * *"
   workflow_dispatch:
 
 jobs:
@@ -23,6 +24,8 @@ jobs:
         with:
           python-version: "3.12"
 
-      - run: pip install requests
+      - name: Install dependencies
+        run: pip install requests
 
-      - run: python weather.py
+      - name: Send weather email
+        run: python weather.py
