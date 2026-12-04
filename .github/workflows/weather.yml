@@ -2,8 +2,9 @@ name: Pogoda Mail
 
 on:
   schedule:
-    # GitHub Actions używa UTC: 00:17 zimą w Polsce, 01:17 latem.
-    - cron: "17 23 * * *"
+    # Dwa terminy UTC obsługują zmianę czasu. Skrypt wysyła tylko o 23:00 w Polsce.
+    - cron: "0 21 * * *"
+    - cron: "0 22 * * *"
   workflow_dispatch:
 
 jobs:
