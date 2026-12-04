@@ -2,7 +2,9 @@ import os
 import smtplib
 import ssl
 import time
+from datetime import datetime, timedelta
 from email.mime.text import MIMEText
+from zoneinfo import ZoneInfo
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -19,6 +21,7 @@ RECIPIENTS = os.getenv("RECIPIENTS")
 CITY = "Suwałki"
 LAT = 54.102
 LON = 22.930
+WARSAW = ZoneInfo("Europe/Warsaw")
 
 
 def get_weather():
@@ -27,7 +30,7 @@ def get_weather():
         "latitude": LAT,
         "longitude": LON,
         "hourly": "temperature_2m,precipitation",
-        "forecast_days": 1,
+        "forecast_days": 2,
         "timezone": "Europe/Warsaw",
     }
 
@@ -60,9 +63,21 @@ def get_weather():
 
 
 def build_report(data):
-    temps = data["temperature_2m"][:24]
-    rain = data["precipitation"][:24]
-    times = data["time"][:24]
+    tomorrow = (datetime.now(WARSAW).date() + timedelta(days=1)).isoformat()
+    selected = [
+        i for i, timestamp in enumerate(data["time"])
+        if timestamp.startswith(tomorrow)
+    ]
+
+    if len(selected) != 24:
+        raise RuntimeError(
+            f"Nie udało się pobrać pełnej prognozy na jutro ({tomorrow}); "
+            f"liczba godzin: {len(selected)}"
+        )
+
+    temps = [data["temperature_2m"][i] for i in selected]
+    rain = [data["precipitation"][i] for i in selected]
+    times = [data["time"][i] for i in selected]
 
     tmin = min(temps)
     tmax = max(temps)
@@ -87,7 +102,7 @@ def build_report(data):
         day_type = "☀️ Ciepło"
 
     return f"""
-🌤 Pogoda na dziś – {CITY}
+🌤 Pogoda na jutro – {CITY} ({tomorrow})
 
 🌡 Min: {tmin:.1f}°C
 🌡 Max: {tmax:.1f}°C
@@ -113,14 +128,13 @@ def send_email(body):
         raise RuntimeError("Brak wymaganych sekretów GitHub: " + ", ".join(missing))
 
     msg = MIMEText(body, "plain", "utf-8")
-    msg["Subject"] = f"Pogoda – {CITY}"
+    msg["Subject"] = f"Pogoda na jutro – {CITY}"
     msg["From"] = SMTP_USER
     msg["To"] = RECIPIENTS
 
     context = ssl.create_default_context()
     recipients = [address.strip() for address in RECIPIENTS.split(",") if address.strip()]
 
-    # Krótkie ponowienia przy chwilowych problemach z serwerem pocztowym.
     last_error = None
     for attempt in range(3):
         try:
@@ -144,10 +158,18 @@ def send_email(body):
 
 
 def main():
+    now = datetime.now(WARSAW)
+
+    # Harmonogram ma dwa uruchomienia UTC, by działać poprawnie latem i zimą.
+    # Wysyłka automatyczna następuje wyłącznie o 23:00 czasu polskiego.
+    if os.getenv("GITHUB_EVENT_NAME") == "schedule" and now.hour != 23:
+        print(f"Pominięto uruchomienie o {now:%H:%M}; wysyłka jest o 23:00.")
+        return
+
     data = get_weather()
     report = build_report(data)
     send_email(report)
-    print("OK - wysłano pogodę")
+    print("OK - wysłano prognozę na jutro")
 
 
 if __name__ == "__main__":
